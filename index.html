@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Peties Digital — Calm Pet Guides &amp; Printables</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes floatSlow {
+      0% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+      50% { transform: translateY(-18px) translateX(10px) rotate(2deg); }
+      100% { transform: translateY(0px) translateX(0px) rotate(0deg); }
+    }
+    @keyframes driftWide {
+      0% { transform: translateX(-8%) translateY(0px) scale(1); }
+      50% { transform: translateX(6%) translateY(-14px) scale(1.04); }
+      100% { transform: translateX(-8%) translateY(0px) scale(1); }
+    }
+    @keyframes kenBurns {
+      0% { transform: scale(1) translate(0, 0); }
+      50% { transform: scale(1.08) translate(-1.5%, -1%); }
+      100% { transform: scale(1) translate(0, 0); }
+    }
+    .pet-bg-layer {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .pet-photo-card {
+      position: absolute;
+      border-radius: 1.5rem;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(28, 25, 23, 0.14);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      opacity: 0.28;
+      filter: saturate(1.1);
+    }
+    .pet-photo-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      animation: kenBurns 18s ease-in-out infinite;
+    }
+    .anim-float-1 { animation: floatSlow 12s ease-in-out infinite; }
+    .anim-float-2 { animation: floatSlow 15s ease-in-out infinite reverse; }
+    .anim-drift-1 { animation: driftWide 20s ease-in-out infinite; }
+    .glass-surface {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .btn-graphic {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+    .btn-graphic:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(28, 25, 23, 0.12);
+    }
+    .btn-graphic:active {
+      transform: translateY(0px);
+    }
+  </style>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      updateDoc,
+      doc,
+      onSnapshot,
+      serverTimestamp,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const PETIES_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAx8WG14W6bW288Z7dKKQkGtUCodR00",
+      authDomain: "officialpeties.firebaseapp.com",
+      projectId: "officialpeties",
+      storageBucket: "officialpeties.firebasestorage.app",
+      messagingSenderId: "933288336116",
+      appId: "",
+      measurementId: ""
+    };
+
+    const ADMIN_PIN = "20072014";
+    const STORAGE_KEY_CFG = "peties_custom_firebase_cfg_v8";
+    const STORAGE_KEY_DEMO_ORDERS = "peties_demo_orders_v4";
+
+    const ICONS = {
+      cart: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>`,
+      book: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+      download: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+      check: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+    };
+
+    const PRODUCTS = [
+      {
+        id: "puppy-calm-kit",
+        title: "Puppy Calm Routine Bundle",
+        category: "guides",
+        price: 299,
+        tag: "Bestseller",
+        desc: "Daily crate schedules, calm resets, and potty trackers.",
+        file: "Puppy_Calm_Routine_Bundle.pdf",
+        img: "https://images.unsplash.com/photo-1587300003388-59208cc962cb?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Build predictable daytime crate naps, calm transitions, and accident-free potty habits using 10-minute resets.",
+          modules: [
+            "Morning wake-up & outdoor potty window (within 10 minutes of exiting crate)",
+            "Structured 2-hour nap / 45-minute calm engagement loop",
+            "Crate-door settling cues without food bribery or harsh corrections",
+            "Evening wind-down & final hydration cutoff log"
+          ],
+          checklist: [
+            "Reward calm four-on-the-floor posture after relief",
+            "Rotate one chew + one snuffle mat per wake cycle",
+            "Track time, location, and outcome for every potty break"
+          ]
+        }
+      },
+      {
+        id: "vet-tracker-pack",
+        title: "Vet & Vaccine Tracker Pack",
+        category: "printables",
+        price: 199,
+        tag: "Printable",
+        desc: "Shot logs, deworming dates, weight charts, and clinic numbers.",
+        file: "Vet_Vaccine_Tracker_Pack.pdf",
+        img: "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Keep core vaccinations, booster windows, parasite prevention, and clinic notes in one binder-ready packet.",
+          modules: [
+            "Core & lifestyle vaccine ledger with lot numbers and next-due dates",
+            "Monthly flea, tick, and heartworm/deworming verification rows",
+            "Weight & body-condition trend chart for annual checkups",
+            "Emergency clinic, after-hours hospital, and microchip card"
+          ],
+          checklist: [
+            "Photograph clinic invoices and upload alongside booster dates",
+            "Confirm travel titer/rabies certificates 30 days ahead",
+            "Note medication reactions or appetite shifts after shots"
+          ]
+        }
+      },
+      {
+        id: "senior-comfort-guide",
+        title: "Senior Pet Comfort Handbook",
+        category: "guides",
+        price: 349,
+        tag: "New",
+        desc: "Joint-safe routines, hydration prompts, and home setup notes.",
+        file: "Senior_Pet_Comfort_Handbook.pdf",
+        img: "https://images.unsplash.com/photo-1517849845537-4d257902454a?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Adapt daily movement, traction, and rest zones so older dogs and cats stay comfortable and confident.",
+          modules: [
+            "Runner rugs, ramp angles, and orthopedic bed placement",
+            "Low-impact sniffing walks & warm-up/cool-down pacing",
+            "Hydration stations, raised bowls, and night-light navigation",
+            "Weekly mobility, sleep quality, and pain-sign check-ins"
+          ],
+          checklist: [
+            "Trim paw-pad fur for better grip on smooth floors",
+            "Keep vet-approved supplements paired with meals",
+            "Log any stair hesitation or sundowning restlessness"
+          ]
+        }
+      },
+      {
+        id: "meal-prep-cards",
+        title: "Balanced Meal Prep Cards",
+        category: "printables",
+        price: 249,
+        tag: "Popular",
+        desc: "Portion cards and weekly grocery checklists for steady feeding.",
+        file: "Balanced_Meal_Prep_Cards.pdf",
+        img: "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Standardize daily scoops, topper ratios, and batch-prep reminders to prevent overfeeding and tummy swings.",
+          modules: [
+            "Gram/scoop portion cards for breakfast, dinner, and training treats",
+            "7-day grocery & rotation checklist with storage labels",
+            "Slow-transition schedule when changing diets (7–10 days)",
+            "Stool score & appetite tracking strip"
+          ],
+          checklist: [
+            "Cap treats at 10% of daily caloric allowance",
+            "Label freezer portions with date and protein weight",
+            "Review portions with your vet after any weight change"
+          ]
+        }
+      },
+      {
+        id: "separation-anxiety-workbook",
+        title: "Separation Anxiety Reset Workbook",
+        category: "guides",
+        price: 279,
+        tag: "Guide",
+        desc: "Departure steps and calm-cue logs for anxious dogs.",
+        file: "Separation_Anxiety_Reset_Workbook.pdf",
+        img: "https://images.unsplash.com/photo-1537151625747-768eb6cf92b2?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Desensitize pre-departure cues and build sub-threshold alone-time reps with structured camera logs.",
+          modules: [
+            "Breaking down keys, shoes, coats, and door-handle triggers",
+            "Graduated absence ladder & recovery criteria after barking/pacing",
+            "Safe-room setup, white noise, and enrichment timing",
+            "Daily duration, peak-stress, and recovery-time workbook"
+          ],
+          checklist: [
+            "Keep arrivals and departures low-key and brief",
+            "Never push past your dog's threshold to 'test' progress",
+            "Coordinate backup care for long unavoidable absences"
+          ]
+        }
+      },
+      {
+        id: "cat-enrichment-planner",
+        title: "Indoor Cat Enrichment Planner",
+        category: "printables",
+        price: 179,
+        tag: "Printable",
+        desc: "Play rotations, scratch zones, and litter audit sheets.",
+        file: "Indoor_Cat_Enrichment_Planner.pdf",
+        img: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Prevent boredom scratching and litter avoidance with hunt-catch-eat-groom cycles and weekly zone audits.",
+          modules: [
+            "Two 10-minute wand-play rotations mapped before meals",
+            "Vertical perch, window-seat, and horizontal/sisal scratch map",
+            "N+1 litter box placement, scoop cadence, and deep-clean log",
+            "Puzzle feeder rotation & stress-signal notes"
+          ],
+          checklist: [
+            "End every play session with a physical toy 'catch'",
+            "Store wands out of reach between scheduled sessions",
+            "Audit litter clumping and box cleanliness twice daily"
+          ]
+        }
+      },
+      {
+        id: "first-aid-cheat-sheet",
+        title: "Pet First-Aid & Poison Chart",
+        category: "printables",
+        price: 149,
+        tag: "Essential",
+        desc: "Fridge-ready emergency steps and toxic-food reference.",
+        file: "Pet_First_Aid_Poison_Chart.pdf",
+        img: "https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Keep calm, fridge-ready triage steps, vitals baselines, and household toxin warnings accessible before an emergency.",
+          modules: [
+            "Quick-scan toxic foods, plants, and human-med hazards",
+            "Resting gum color, capillary refill, breathing, and pulse guide",
+            "First-aid kit inventory & safe transport/muzzle precautions",
+            "Fillable vet, poison-line, and nearest 24/7 ER sheet"
+          ],
+          checklist: [
+            "Post this chart on the fridge or inside your pet cabinet",
+            "Keep packaging/labels ready to photograph for the vet",
+            "Do not induce vomiting unless explicitly instructed"
+          ]
+        }
+      },
+      {
+        id: "roadtrip-pet-kit",
+        title: "Travel & Roadtrip Checklist",
+        category: "printables",
+        price: 159,
+        tag: "Printable",
+        desc: "Packing list, motion prep, and hotel stop planner.",
+        file: "Travel_Roadtrip_Checklist.pdf",
+        img: "https://images.unsplash.com/photo-1530281700549-e82e7bf110d6?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Plan safe car restraints, 2-hour relief stops, motion-sickness buffers, and pet-friendly lodging notes.",
+          modules: [
+            "Crash-tested harness, crate anchor, and cabin-temp checklist",
+            "Route-leg rest stops, water breaks, and waste-bag tally",
+            "Hotel/host pet rules, deposit reminders, and arrival reset",
+            "Meds, records, and backup-sitter contact card"
+          ],
+          checklist: [
+            "Pack familiar bedding to anchor new hotel rooms",
+            "Lighten meal timing before winding drives if prone to nausea",
+            "Never leave a pet unattended in a parked vehicle"
+          ]
+        }
+      },
+      {
+        id: "leash-manners-guide",
+        title: "Loose-Leash Manners Playbook",
+        category: "guides",
+        price: 269,
+        tag: "Guide",
+        desc: "Short walk drills to cut pulling around distractions.",
+        file: "Loose_Leash_Manners_Playbook.pdf",
+        img: "https://images.unsplash.com/photo-1561037404-61cd46aa615b?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Replace constant leash tension with short reinforcement zones, U-turns, and decompression sniff breaks.",
+          modules: [
+            "Reward-zone mechanics & front-clip/Y-front harness fit",
+            "Penalty-yard U-turns and stop-and-check-in drills",
+            "Splitting walks into 'training reps' and 'sniffing time'",
+            "Distance buffers for dogs, joggers, and street noise"
+          ],
+          checklist: [
+            "Keep early drills under 5–10 minutes in low-traffic spots",
+            "Mark and reward check-ins before the leash tightens",
+            "Log which environments still spike pulling"
+          ]
+        }
+      },
+      {
+        id: "grooming-schedule-pack",
+        title: "Coat & Nail Care Calendar",
+        category: "printables",
+        price: 189,
+        tag: "Printable",
+        desc: "Brushing intervals, ear checks, and bath-day logs.",
+        file: "Coat_Nail_Care_Calendar.pdf",
+        img: "https://images.unsplash.com/photo-1573865526739-10659fec78a5?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Prevent mats, overgrowth, and grooming fear with cooperative-care micro-sessions and a monthly calendar.",
+          modules: [
+            "Coat-type brushing cadence (short, double, curly, long)",
+            "Cooperative-care nail trims & paw-handling consent cues",
+            "Ear-check, sanitary-trim, and bath-day product log",
+            "Mat-spotter diagram & groomer notes"
+          ],
+          checklist: [
+            "Pair brush/clipper touches with high-value licks",
+            "Check behind ears, collars, and harness friction zones",
+            "Pause and end on a win if tension rises"
+          ]
+        }
+      },
+      {
+        id: "new-pet-onboarding",
+        title: "First 30 Days Onboarding Guide",
+        category: "guides",
+        price: 319,
+        tag: "Bestseller",
+        desc: "3-3-3 decompression roadmap, budget, and house-proofing.",
+        file: "First_30_Days_Onboarding_Guide.pdf",
+        img: "https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Navigate the 3-day, 3-week, and 3-month adjustment curve with room-by-room proofing and starter budgets.",
+          modules: [
+            "Days 1–3 decompression basecamp & visitor pause rules",
+            "Weeks 1–3 routine anchoring, recall basics, and first vet visit",
+            "Day 30 review: boundaries, enrichment, and training next steps",
+            "Cord, trash, balcony, and plant house-proofing checklist"
+          ],
+          checklist: [
+            "Set up a quiet decompression room before pickup",
+            "Introduce new places gradually one at a time",
+            "Track recurring setup vs. monthly operating costs"
+          ]
+        }
+      },
+      {
+        id: "multi-pet-harmony",
+        title: "Multi-Pet Introductions Kit",
+        category: "guides",
+        price: 299,
+        tag: "New",
+        desc: "Scent-swapping stages, feeding zones, and cue cards.",
+        file: "Multi_Pet_Introductions_Kit.pdf",
+        img: "https://images.unsplash.com/photo-1450778869180-41d0601e046e?auto=format&fit=crop&w=600&q=80",
+        guide: {
+          summary: "Stage calm introductions across scent swaps, visual barriers, parallel walks, and resource management.",
+          modules: [
+            "Stage 1–4 progression with clear pause/regress criteria",
+            "Separated feeding stations, toy picks, and doorway protocols",
+            "Body-language green/amber/red cue cards for guardians",
+            "Supervision & crate-and-rotate household schedule"
+          ],
+          checklist: [
+            "Feed behind closed doors until both pets relax",
+            "Keep high-value chews and bones separated",
+            "End shared sessions while both pets are still loose"
+          ]
+        }
+      }
+    ];
+
+    let categoryFilter = "all";
+    let payMethod = "upi";
+    let cart = [];
+    let orders = [];
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let firebaseReady = false;
+    let ordersUnsub = null;
+    let activeOrderId = null;
+    let adminUnlocked = false;
+    let activeGuideProductId = PRODUCTS[0].id;
+
+    function getActiveConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CFG) || "null");
+        if (saved && saved.apiKey && saved.projectId) return { ...PETIES_FIREBASE_CONFIG, ...saved };
+      } catch (_) {}
+      return PETIES_FIREBASE_CONFIG;
+    }
+
+    function loadDemoOrders() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_ORDERS) || "[]");
+        return Array.isArray(raw) ? raw : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveDemoOrders(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY_DEMO_ORDERS, JSON.stringify(list));
+      } catch (_) {}
+    }
+
+    function escapeHtml(v) {
+      return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0", "pointer-events-none", "translate-y-2");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("opacity-0", "pointer-events-none", "translate-y-2"), 2800);
+    }
+
+    function buildSimplePdf(title, lines) {
+      const esc = s => String(s).replace(/\/g, "\\").replace(/\(/g, "\(").replace(/\)/g, "\)");
+      const ops = ["BT", "/F1 14 Tf", "50 755 Td", "18 TL", `(${esc(title)}) Tj`, "/F1 10.5 Tf", "T*"];
+      lines.forEach(line => ops.push(`(${esc(line)}) Tj T*`));
+      ops.push("ET");
+      const stream = ops.join("
+");
+      const objs = [
+        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+        "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
+        `4 0 obj << /Length ${stream.length} >> stream
+${stream}
+endstream endobj`,
+        "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj"
+      ];
+      let pdf = "%PDF-1.4
+";
+      const offsets = [0];
+      for (const o of objs) { offsets.push(pdf.length); pdf += o + "
+"; }
+      const xref = pdf.length;
+      pdf += `xref
+0 ${objs.length + 1}
+0000000000 65535 f 
+`;
+      for (let i = 1; i < offsets.length; i++) pdf += String(offsets[i]).padStart(10, "0") + " 00000 n 
+";
+      pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>
+startxref
+${xref}
+%%EOF`;
+      return new Blob([pdf], { type: "application/pdf" });
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function downloadProductPdf(product) {
+      const g = product.guide || { summary: product.desc, modules: [], checklist: [] };
+      const blob = buildSimplePdf(`Peties Digital — ${product.title}`, [
+        `File: ${product.file} · Category: ${product.category.toUpperCase()} · INR ${product.price}`,
+        "",
+        `Summary: ${g.summary}`,
+        "",
+        "Core Modules:",
+        ...g.modules.map(m => `- ${m}`),
+        "",
+        "Action Checklist:",
+        ...g.checklist.map(c => `[ ] ${c}`)
+      ]);
+      downloadBlob(blob, product.file);
+      toast(`Downloaded ${product.file}`);
+    }
+
+    function downloadHowToOrderPdf() {
+      const blob = buildSimplePdf("Peties Digital — How to Order Guide", [
+        "1. Select any of the 12 digital guides or printables and tap Add to Cart.",
+        "2. Open Cart, choose UPI / QR or Bank Transfer, and complete payment.",
+        "3. Enter your name, delivery email, and 12-digit UTR reference.",
+        "4. Submit the order. Once Admin approves your UTR, download your Receipt PDF."
+      ]);
+      downloadBlob(blob, "Peties_How_To_Order.pdf");
+      toast("Downloaded How to Order PDF");
+    }
+
+    function downloadReceiptPdf(order) {
+      const items = Array.isArray(order.items) ? order.items : [];
+      const blob = buildSimplePdf("Peties Digital — Order Receipt", [
+        `Order ID: ${order.id || "N/A"}`,
+        `Status: ${(order.status || "pending").toUpperCase()}`,
+        `Customer: ${order.customerName || "Customer"} (${order.customerEmail || ""})`,
+        `UTR: ${order.utr || "N/A"} | Method: ${(order.payMethod || "upi").toUpperCase()}`,
+        `Total: INR ${order.total || 0}`,
+        "",
+        "Files:",
+        ...items.map(i => {
+          const p = PRODUCTS.find(x => x.id === i.id);
+          return `- ${i.title} x${i.qty} (${p ? p.file : "Bundle.pdf"})`;
+        })
+      ]);
+      downloadBlob(blob, `Peties_Receipt_${order.id || "Order"}.pdf`);
+      toast("Downloaded Receipt PDF");
+    }
+
+    function setBadge(ok, label) {
+      const badge = document.getElementById("firebaseBadge");
+      const dot = document.getElementById("firebaseDot");
+      document.getElementById("firebaseLabel").textContent = label;
+      badge.className = ok
+        ? "inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
+        : "inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200";
+      dot.className = ok ? "w-2 h-2 rounded-full bg-emerald-500 animate-pulse" : "w-2 h-2 rounded-full bg-amber-500";
+    }
+
+    function renderGuidesReader() {
+      const tabsEl = document.getElementById("guideTabs");
+      const detailEl = document.getElementById("guideDetail");
+      const current = PRODUCTS.find(p => p.id === activeGuideProductId) || PRODUCTS[0];
+
+      tabsEl.innerHTML = PRODUCTS.map((p, idx) => `
+        <button data-guide-tab="${p.id}" type="button" class="btn-graphic px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${p.id === current.id ? "bg-stone-900 text-white" : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-50"}">
+          <span>${String(idx + 1).padStart(2, "0")}. ${escapeHtml(p.title.split(" ")[0])}</span>
+        </button>
+      `).join("");
+
+      const g = current.guide;
+      detailEl.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div class="lg:col-span-2 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">${current.category.toUpperCase()}</span>
+                <h3 class="text-xl font-extrabold text-stone-900 mt-1.5">${escapeHtml(current.title)}</h3>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="guideDownloadBtn" type="button" class="btn-graphic px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold cursor-pointer">
+                  ${ICONS.download}
+                  <span>Export PDF</span>
+                </button>
+                <button id="guideAddBtn" type="button" class="btn-graphic px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+                  ${ICONS.cart}
+                  <span>Add · ₹${current.price}</span>
+                </button>
+              </div>
+            </div>
+            <p class="text-sm text-stone-600 leading-relaxed">${escapeHtml(g.summary)}</p>
+            <div class="space-y-2">
+              <p class="text-xs font-bold uppercase tracking-wider text-stone-500">Inside This Guide</p>
+              <ul class="space-y-2">
+                ${g.modules.map(m => `<li class="flex items-start gap-2 text-xs text-stone-700 bg-stone-50 border border-stone-200/80 rounded-xl p-3"><span class="text-emerald-700 font-bold">•</span><span>${escapeHtml(m)}</span></li>`).join("")}
+              </ul>
+            </div>
+          </div>
+          <div class="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-5 space-y-3">
+            <p class="text-xs font-bold uppercase tracking-wider text-emerald-900">Quick Action Checklist</p>
+            <ul class="space-y-2">
+              ${g.checklist.map(c => `<li class="flex items-start gap-2 text-xs text-emerald-950"><span class="font-bold">✓</span><span>${escapeHtml(c)}</span></li>`).join("")}
+            </ul>
+            <p class="text-[11px] text-emerald-800 font-mono pt-2 border-t border-emerald-200/80">${current.file}</p>
+          </div>
+        </div>
+      `;
+
+      tabsEl.querySelectorAll("[data-guide-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeGuideProductId = btn.dataset.guideTab;
+          renderGuidesReader();
+        });
+      });
+
+      document.getElementById("guideDownloadBtn").addEventListener("click", () => downloadProductPdf(current));
+      document.getElementById("guideAddBtn").addEventListener("click", () => {
+        const found = cart.find(c => c.id === current.id);
+        if (found) found.qty += 1;
+        else cart.push({ ...current, qty: 1 });
+        renderCart();
+        toast(`${current.title} added`);
+      });
+    }
+
+    function renderCatalog() {
+      const list = categoryFilter === "all" ? PRODUCTS : PRODUCTS.filter(p => p.category === categoryFilter);
+      const grid = document.getElementById("catalogGrid");
+      grid.innerHTML = list.map(p => `
+        <article class="glass-surface rounded-3xl border border-stone-200/80 overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl transition-all duration-300">
+          <div>
+            <div class="relative h-36 overflow-hidden bg-stone-100">
+              <img src="${p.img}" alt="${escapeHtml(p.title)}" class="w-full h-full object-cover hover:scale-105 transition-transform duration-500" loading="lazy" />
+              <span class="absolute top-3 left-3 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/95 text-stone-800 shadow-sm">${p.tag}</span>
+              <span class="absolute bottom-3 right-3 text-sm font-extrabold px-2.5 py-1 rounded-full bg-stone-900/90 text-white">₹${p.price}</span>
+            </div>
+            <div class="p-4">
+              <h3 class="font-bold text-stone-900 text-base leading-snug">${p.title}</h3>
+              <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">${p.desc}</p>
+              <p class="text-[11px] text-stone-400 font-mono mt-2 truncate">${p.file}</p>
+            </div>
+          </div>
+          <div class="px-4 pb-4 flex gap-2">
+            <button data-add="${p.id}" class="btn-graphic flex-1 py-2.5 rounded-xl bg-gradient-to-r from-stone-900 to-stone-700 text-white text-xs font-semibold hover:from-emerald-700 hover:to-teal-700 cursor-pointer">
+              ${ICONS.cart}
+              <span>Add</span>
+            </button>
+            <button data-read="${p.id}" title="Read ${p.title} guide" class="btn-graphic px-3 py-2.5 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 cursor-pointer">
+              ${ICONS.book}
+            </button>
+            <button data-pdf-item="${p.id}" title="Download ${p.file}" class="btn-graphic px-3 py-2.5 rounded-xl bg-stone-100 text-stone-800 text-xs font-semibold hover:bg-stone-200 cursor-pointer">
+              ${ICONS.download}
+            </button>
+          </div>
+        </article>
+      `).join("");
+
+      grid.querySelectorAll("[data-add]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = PRODUCTS.find(p => p.id === btn.dataset.add);
+          if (!item) return;
+          const found = cart.find(c => c.id === item.id);
+          if (found) found.qty += 1;
+          else cart.push({ ...item, qty: 1 });
+          renderCart();
+          toast(`${item.title} added`);
+        });
+      });
+
+      grid.querySelectorAll("[data-read]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeGuideProductId = btn.dataset.read;
+          renderGuidesReader();
+          document.getElementById("product-guides").scrollIntoView({ behavior: "smooth" });
+        });
+      });
+
+      grid.querySelectorAll("[data-pdf-item]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = PRODUCTS.find(p => p.id === btn.dataset.pdfItem);
+          if (item) downloadProductPdf(item);
+        });
+      });
+    }
+
+    function renderCart() {
+      const count = cart.reduce((s, i) => s + i.qty, 0);
+      const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      document.getElementById("cartCount").textContent = count;
+      document.getElementById("cartTotal").textContent = `₹${total}`;
+      const box = document.getElementById("cartItems");
+      if (!cart.length) {
+        box.innerHTML = `<p class="text-xs text-stone-500 text-center py-6">Your cart is empty.</p>`;
+        return;
+      }
+      box.innerHTML = cart.map(i => `
+        <div class="flex items-center justify-between py-2.5 border-b border-stone-100 gap-2">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-stone-900 truncate">${i.title}</p>
+            <p class="text-xs text-stone-500">₹${i.price} × ${i.qty}</p>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button data-dec="${i.id}" class="btn-graphic w-7 h-7 rounded-lg bg-stone-100 font-bold cursor-pointer">−</button>
+            <button data-inc="${i.id}" class="btn-graphic w-7 h-7 rounded-lg bg-stone-100 font-bold cursor-pointer">+</button>
+          </div>
+        </div>
+      `).join("");
+      box.querySelectorAll("[data-dec]").forEach(b => b.addEventListener("click", () => {
+        const x = cart.find(c => c.id === b.dataset.dec);
+        if (!x) return;
+        x.qty -= 1;
+        if (x.qty <= 0) cart = cart.filter(c => c.id !== x.id);
+        renderCart();
+      }));
+      box.querySelectorAll("[data-inc]").forEach(b => b.addEventListener("click", () => {
+        const x = cart.find(c => c.id === b.dataset.inc);
+        if (!x) return;
+        x.qty += 1;
+        renderCart();
+      }));
+    }
+
+    function renderOrderBanner(order) {
+      const el = document.getElementById("orderBanner");
+      if (!order) return;
+      const verified = order.status === "verified";
+      el.innerHTML = `
+        <div class="p-4 rounded-2xl border ${verified ? "bg-emerald-50/95 border-emerald-200 text-emerald-950" : "bg-amber-50/95 border-amber-200 text-amber-950"} flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div>
+            <p class="text-sm font-bold">${verified ? "UTR Verified — PDFs Unlocked" : "UTR Submitted — Pending Verification"}</p>
+            <p class="text-xs mt-0.5">Order: <span class="font-mono">${escapeHtml(order.id)}</span> · UTR: <span class="font-mono">${escapeHtml(order.utr || "")}</span></p>
+          </div>
+          <button id="bannerReceiptBtn" type="button" class="btn-graphic px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold cursor-pointer">
+            ${ICONS.download}
+            <span>Download Receipt PDF</span>
+          </button>
+        </div>
+      `;
+      document.getElementById("bannerReceiptBtn").addEventListener("click", () => downloadReceiptPdf(order));
+    }
+
+    function renderAdminOrders() {
+      const pending = orders.filter(o => o.status !== "verified").length;
+      const verified = orders.filter(o => o.status === "verified").length;
+      document.getElementById("pendingPill").textContent = `${pending} Pending`;
+      document.getElementById("verifiedPill").textContent = `${verified} Verified`;
+      document.getElementById("keyWarning").classList.toggle("hidden", firebaseReady);
+
+      const list = document.getElementById("adminOrders");
+      if (!orders.length) {
+        list.innerHTML = `<div class="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600">No live orders synced from Firestore yet.</div>`;
+        return;
+      }
+      list.innerHTML = orders.map(o => `
+        <div class="p-4 rounded-xl border ${o.status === "verified" ? "border-emerald-200 bg-emerald-50/50" : "border-stone-200 bg-white"} space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-bold text-stone-900">${escapeHtml(o.customerName || "Customer")} · ₹${o.total || 0}</p>
+              <p class="text-xs text-stone-500">${escapeHtml(o.customerEmail || "")} · UTR: <span class="font-mono">${escapeHtml(o.utr || "—")}</span></p>
+            </div>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${o.status === "verified" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">
+              ${o.status === "verified" ? "Verified" : "Pending"}
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${o.status !== "verified" ? `<button data-approve="${o.id}" class="btn-graphic px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer">${ICONS.check}<span>Approve UTR</span></button>` : ""}
+            <button data-pdf="${o.id}" class="btn-graphic px-3.5 py-1.5 rounded-lg bg-stone-100 text-stone-800 text-xs font-semibold cursor-pointer">${ICONS.download}<span>Receipt PDF</span></button>
+          </div>
+        </div>
+      `).join("");
+
+      list.querySelectorAll("[data-approve]").forEach(btn => btn.addEventListener("click", async () => {
+        const orderId = btn.dataset.approve;
+        if (firebaseReady && db && !orderId.startsWith("demo-")) {
+          await updateDoc(doc(db, "peties_orders", orderId), { status: "verified", verifiedAt: serverTimestamp() });
+        } else {
+          orders = orders.map(o => o.id === orderId ? { ...o, status: "verified" } : o);
+          saveDemoOrders(orders.filter(o => o.id.startsWith("demo-")));
+          renderAdminOrders();
+        }
+        if (activeOrderId === orderId) {
+          const updated = orders.find(o => o.id === orderId);
+          if (updated) renderOrderBanner(updated);
+        }
+        toast("Order verified");
+      }));
+      list.querySelectorAll("[data-pdf]").forEach(btn => btn.addEventListener("click", () => {
+        const ord = orders.find(o => o.id === btn.dataset.pdf);
+        if (ord) downloadReceiptPdf(ord);
+      }));
+    }
+
+    function startListener() {
+      if (!firebaseReady || !db || ordersUnsub) return;
+      const q = query(collection(db, "peties_orders"), orderBy("createdAt", "desc"));
+      ordersUnsub = onSnapshot(q, snap => {
+        const liveOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const demoOrders = loadDemoOrders();
+        orders = [...liveOrders, ...demoOrders];
+        renderAdminOrders();
+        if (activeOrderId) {
+          const match = orders.find(o => o.id === activeOrderId);
+          if (match) renderOrderBanner(match);
+        }
+      }, err => {
+        console.error(err);
+        setBadge(false, "Preview mode (local orders)");
+        orders = loadDemoOrders();
+        renderAdminOrders();
+      });
+    }
+
+    async function initFirebase() {
+      const cfg = getActiveConfig();
+      document.getElementById("cfgApiKey").value = cfg.apiKey || "";
+      document.getElementById("cfgProjectId").value = cfg.projectId || "officialpeties";
+      document.getElementById("cfgAppId").value = cfg.appId || "";
+
+      orders = [];
+      renderAdminOrders();
+
+      if (!cfg.apiKey || !cfg.projectId || !cfg.appId) {
+        firebaseReady = false;
+        setBadge(false, "Firebase config incomplete (add appId)");
+        return;
+      }
+
+      try {
+        const app = initializeApp(cfg, "peties-officialpeties-" + cfg.projectId);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        onAuthStateChanged(auth, user => {
+          if (user) {
+            currentUser = user;
+            firebaseReady = true;
+            setBadge(true, "Firebase live synced");
+            startListener();
+            renderAdminOrders();
+          }
+        });
+        await signInAnonymously(auth);
+      } catch (err) {
+        console.error(err);
+        firebaseReady = false;
+        setBadge(false, "Firebase connection failed");
+        renderAdminOrders();
+      }
+    }
+
+    function syncAdminGateUI() {
+      document.getElementById("footerPinGate").classList.toggle("hidden", adminUnlocked);
+      document.getElementById("footerAdminPanel").classList.toggle("hidden", !adminUnlocked);
+      renderAdminOrders();
+    }
+
+    function bind() {
+      document.querySelectorAll("[data-filter]").forEach(btn => btn.addEventListener("click", () => {
+        categoryFilter = btn.dataset.filter;
+        document.querySelectorAll("[data-filter]").forEach(b => {
+          b.className = b.dataset.filter === categoryFilter
+            ? "btn-graphic px-4 py-2 rounded-full text-xs font-semibold bg-stone-900 text-white cursor-pointer"
+            : "btn-graphic px-4 py-2 rounded-full text-xs font-semibold bg-white text-stone-700 border border-stone-200 cursor-pointer";
+        });
+        renderCatalog();
+      }));
+
+      document.getElementById("howToPdfBtn").addEventListener("click", downloadHowToOrderPdf);
+      document.querySelectorAll(".faq-btn").forEach(btn => btn.addEventListener("click", () => {
+        const body = btn.nextElementSibling;
+        body.classList.toggle("hidden");
+        btn.querySelector(".faq-sign").textContent = body.classList.contains("hidden") ? "+" : "−";
+      }));
+
+      const drawer = document.getElementById("cartDrawer");
+      document.getElementById("openCartBtn").addEventListener("click", () => drawer.classList.remove("hidden"));
+      document.getElementById("closeCartBtn").addEventListener("click", () => drawer.classList.add("hidden"));
+
+      document.querySelectorAll("[data-pay]").forEach(btn => btn.addEventListener("click", () => {
+        payMethod = btn.dataset.pay;
+        document.querySelectorAll("[data-pay]").forEach(b => {
+          b.className = b.dataset.pay === payMethod
+            ? "btn-graphic py-2.5 rounded-xl text-xs font-semibold bg-stone-900 text-white cursor-pointer"
+            : "btn-graphic py-2.5 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 cursor-pointer";
+        });
+      }));
+
+      document.getElementById("checkoutForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        if (!cart.length) return toast("Add an item to cart first");
+
+        const payload = {
+          customerName: document.getElementById("custName").value.trim(),
+          customerEmail: document.getElementById("custEmail").value.trim(),
+          utr: document.getElementById("custUtr").value.trim(),
+          payMethod,
+          items: cart.map(i => ({ id: i.id, title: i.title, qty: i.qty, price: i.price })),
+          total: cart.reduce((s, i) => s + i.price * i.qty, 0),
+          status: "pending",
+          uid: currentUser ? currentUser.uid : null
+        };
+
+        let orderId = "demo-" + Date.now();
+        if (firebaseReady && db) {
+          const ref = await addDoc(collection(db, "peties_orders"), { ...payload, createdAt: serverTimestamp() });
+          orderId = ref.id;
+        } else {
+          const nextDemo = [{ id: orderId, ...payload }, ...loadDemoOrders()];
+          saveDemoOrders(nextDemo);
+          orders = nextDemo;
+          renderAdminOrders();
+        }
+
+        activeOrderId = orderId;
+        cart = [];
+        renderCart();
+        drawer.classList.add("hidden");
+        e.target.reset();
+        renderOrderBanner({ id: orderId, ...payload });
+        toast("Order submitted for UTR check");
+      });
+
+      document.getElementById("footerPinForm").addEventListener("submit", e => {
+        e.preventDefault();
+        if (document.getElementById("footerPinInput").value.trim() === ADMIN_PIN) {
+          adminUnlocked = true;
+          sessionStorage.setItem("peties_v8_admin", "true");
+          syncAdminGateUI();
+          toast("Admin unlocked");
+        } else {
+          toast("Incorrect passcode");
+        }
+      });
+
+      document.getElementById("seedDemoBtn").addEventListener("click", () => {
+        const demo = {
+          id: "demo-" + Date.now(),
+          customerName: "Aarav Sharma",
+          customerEmail: "aarav@example.com",
+          utr: "435612908812",
+          payMethod: "upi",
+          items: [{ id: "puppy-calm-kit", title: "Puppy Calm Routine Bundle", qty: 1, price: 299 }],
+          total: 299,
+          status: "pending"
+        };
+        const nextDemo = [demo, ...loadDemoOrders()];
+        saveDemoOrders(nextDemo);
+        orders = [...orders.filter(o => !o.id.startsWith("demo-")), ...nextDemo];
+        renderAdminOrders();
+        toast("Added demo UTR order");
+      });
+
+      document.getElementById("lockAdminBtn").addEventListener("click", () => {
+        adminUnlocked = false;
+        sessionStorage.removeItem("peties_v8_admin");
+        document.getElementById("footerPinInput").value = "";
+        syncAdminGateUI();
+        toast("Admin locked");
+      });
+
+      document.getElementById("saveCfgBtn").addEventListener("click", () => {
+        const current = getActiveConfig();
+        const projectId = document.getElementById("cfgProjectId").value.trim() || "officialpeties";
+        const next = {
+          ...current,
+          apiKey: document.getElementById("cfgApiKey").value.trim(),
+          projectId,
+          appId: document.getElementById("cfgAppId").value.trim() || current.appId,
+          authDomain: `${projectId}.firebaseapp.com`,
+          storageBucket: `${projectId}.firebasestorage.app`
+        };
+        localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify(next));
+        ordersUnsub = null;
+        toast("Saved Firebase config — reconnecting...");
+        initFirebase();
+      });
+
+      if (sessionStorage.getItem("peties_v8_admin") === "true") {
+        adminUnlocked = true;
+      }
+      syncAdminGateUI();
+    }
+
+    renderCatalog();
+    renderGuidesReader();
+    renderCart();
+    bind();
+    initFirebase();
+  </script>
+</head>
+<body class="bg-gradient-to-br from-amber-50 via-stone-50 to-emerald-50 text-stone-900 min-h-screen flex flex-col relative">
+  <div class="pet-bg-layer" aria-hidden="true">
+    <div class="pet-photo-card anim-float-1 w-56 h-40 top-16 -left-6">
+      <img src="https://images.unsplash.com/photo-1587300003388-59208cc962cb?auto=format&fit=crop&w=600&q=80" alt="Happy dog" />
+    </div>
+    <div class="pet-photo-card anim-float-2 w-60 h-44 top-28 right-4">
+      <img src="https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80" alt="Curious cat" />
+    </div>
+    <div class="pet-photo-card anim-drift-1 w-64 h-44 bottom-48 left-12">
+      <img src="https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=600&q=80" alt="Dogs running together" />
+    </div>
+    <div class="pet-photo-card anim-float-1 w-52 h-36 bottom-20 right-16">
+      <img src="https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=600&q=80" alt="Beagle puppy" />
+    </div>
+    <div class="pet-photo-card anim-float-2 w-48 h-36 top-1/2 left-1/3">
+      <img src="https://images.unsplash.com/photo-1450778869180-41d0601e046e?auto=format&fit=crop&w=600&q=80" alt="Dog and cat" />
+    </div>
+  </div>
+
+  <header class="sticky top-0 z-30 glass-surface border-b border-stone-200/80">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-stone-900 to-emerald-800 text-white flex items-center justify-center shadow-md">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 13.5c-2.3 0-4.5 1.8-4.5 3.8 0 1.3 1.1 2.2 2.4 2.2.8 0 1.5-.3 2.1-.3s1.3.3 2.1.3c1.3 0 2.4-.9 2.4-2.2 0-2-2.2-3.8-4.5-3.8zm-5.5-2.8c1.1 0 2-1.1 2-2.5s-.9-2.5-2-2.5-2 1.1-2 2.5.9 2.5 2 2.5zm3.7-2.7c1.1 0 2-1.2 2-2.7s-.9-2.8-2-2.8-2 1.2-2 2.8.9 2.7 2 2.7zm3.6 0c1.1 0 2-1.2 2-2.7s-.9-2.8-2-2.8-2 1.2-2 2.8.9 2.7 2 2.7zm3.7 2.7c1.1 0 2-1.1 2-2.5s-.9-2.5-2-2.5-2 1.1-2 2.5.9 2.5 2 2.5z"/></svg>
+        </div>
+        <div>
+          <p class="font-bold text-sm leading-tight">Peties Digital</p>
+          <p class="text-[11px] text-stone-500">Calm pet guides &amp; printables</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div id="firebaseBadge" class="inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+          <span id="firebaseDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span id="firebaseLabel">Connecting Firebase…</span>
+        </div>
+        <a href="#product-guides" class="btn-graphic hidden md:inline-flex px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white hover:bg-stone-50">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Guides</span>
+        </a>
+        <a href="#how-to-order" class="btn-graphic hidden sm:inline-flex px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white hover:bg-stone-50">How to Order</a>
+        <a href="#faq" class="btn-graphic hidden sm:inline-flex px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white hover:bg-stone-50">FAQ</a>
+        <a href="#admin-footer" class="btn-graphic px-3 py-2 rounded-xl text-xs font-semibold border border-stone-200 bg-white hover:bg-stone-50">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Admin</span>
+        </a>
+        <button id="openCartBtn" class="btn-graphic px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-stone-900 to-emerald-900 text-white cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span>Cart (<span id="cartCount">0</span>)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-6xl mx-auto px-4 py-10 space-y-12 flex-1 w-full">
+    <section class="glass-surface rounded-3xl border border-white p-7 md:p-10 shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+      <div class="max-w-2xl space-y-3">
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">12 Digital Bundles &amp; Full Guides</span>
+        <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-stone-900">Calm routines for everyday pet care.</h1>
+        <p class="text-sm text-stone-600">All 12 guides and printables are attached below with an interactive guide reader, per-product PDF export, cart checkout, FAQ, and the bottom Admin console.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button data-filter="all" class="btn-graphic px-4 py-2 rounded-full text-xs font-semibold bg-stone-900 text-white cursor-pointer">All (12)</button>
+        <button data-filter="guides" class="btn-graphic px-4 py-2 rounded-full text-xs font-semibold bg-white text-stone-700 border border-stone-200 cursor-pointer">Guides</button>
+        <button data-filter="printables" class="btn-graphic px-4 py-2 rounded-full text-xs font-semibold bg-white text-stone-700 border border-stone-200 cursor-pointer">Printables</button>
+      </div>
+    </section>
+
+    <div id="orderBanner"></div>
+
+    <section id="catalogGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></section>
+
+    <section id="product-guides" class="glass-surface rounded-3xl border border-white p-7 md:p-9 space-y-6 shadow-md">
+      <div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">Product Guides Library</span>
+        <h2 class="text-2xl font-extrabold mt-2">Read &amp; Export All 12 Digital Guides</h2>
+        <p class="text-xs text-stone-600 mt-1">Select any bundle below to inspect its modules, action checklist, or download its PDF.</p>
+      </div>
+      <div id="guideTabs" class="flex flex-wrap gap-2"></div>
+      <div id="guideDetail" class="rounded-2xl bg-white/95 border border-stone-200 p-5 md:p-6"></div>
+    </section>
+
+    <section id="how-to-order" class="glass-surface rounded-3xl border border-white p-7 md:p-9 space-y-6 shadow-md">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">How to Order</span>
+          <h2 class="text-2xl font-extrabold mt-2">4 Simple Steps to Get Your PDFs</h2>
+          <p class="text-xs text-stone-600 mt-1">Export the printable How to Order PDF anytime.</p>
+        </div>
+        <button id="howToPdfBtn" type="button" class="btn-graphic px-4 py-2.5 rounded-xl bg-gradient-to-r from-stone-900 to-emerald-800 text-white text-xs font-semibold cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download How to Order PDF</span>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="p-4 rounded-2xl bg-white/90 border border-stone-200">
+          <p class="text-[11px] font-bold text-emerald-700">STEP 1</p>
+          <p class="font-bold text-sm mt-1">Add Bundles</p>
+          <p class="text-xs text-stone-600 mt-1">Pick from all 12 guides and printables.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white/90 border border-stone-200">
+          <p class="text-[11px] font-bold text-emerald-700">STEP 2</p>
+          <p class="font-bold text-sm mt-1">Pay UPI / Bank</p>
+          <p class="text-xs text-stone-600 mt-1">Open Cart and complete your transfer.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white/90 border border-stone-200">
+          <p class="text-[11px] font-bold text-emerald-700">STEP 3</p>
+          <p class="font-bold text-sm mt-1">Submit UTR</p>
+          <p class="text-xs text-stone-600 mt-1">Enter your name, email, and UTR reference.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white/90 border border-stone-200">
+          <p class="text-[11px] font-bold text-emerald-700">STEP 4</p>
+          <p class="font-bold text-sm mt-1">Download Receipt</p>
+          <p class="text-xs text-stone-600 mt-1">Once verified, export your PDF receipt.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="glass-surface rounded-3xl border border-white p-7 md:p-9 space-y-4 shadow-md">
+      <div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-stone-100 text-stone-700">FAQ</span>
+        <h2 class="text-2xl font-extrabold mt-2">Frequently Asked Questions</h2>
+      </div>
+      <div class="divide-y divide-stone-200 border-t border-b border-stone-200">
+        <div class="py-3.5">
+          <button type="button" class="faq-btn w-full flex justify-between items-center text-left text-sm font-semibold cursor-pointer">
+            <span>Where do I enter my Firebase app ID?</span><span class="faq-sign text-lg leading-none">+</span>
+          </button>
+          <p class="hidden mt-2 text-xs text-stone-600 leading-relaxed">Scroll to the Admin section at the bottom, unlock it, paste your Web appId, and click Save &amp; Reconnect.</p>
+        </div>
+        <div class="py-3.5">
+          <button type="button" class="faq-btn w-full flex justify-between items-center text-left text-sm font-semibold cursor-pointer">
+            <span>Can I print the guides and trackers at home?</span><span class="faq-sign text-lg leading-none">+</span>
+          </button>
+          <p class="hidden mt-2 text-xs text-stone-600 leading-relaxed">Yes, all 12 bundles are formatted for home printing as well as tablets.</p>
+        </div>
+        <div class="py-3.5">
+          <button type="button" class="faq-btn w-full flex justify-between items-center text-left text-sm font-semibold cursor-pointer">
+            <span>How do orders get verified?</span><span class="faq-sign text-lg leading-none">+</span>
+          </button>
+          <p class="hidden mt-2 text-xs text-stone-600 leading-relaxed">Matched UTRs are approved in the Admin orders list and update the order status banner automatically.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="admin-footer" class="relative z-10 bg-stone-900/95 backdrop-blur text-stone-100 mt-12 border-t border-stone-800">
+    <div class="max-w-6xl mx-auto px-4 py-10 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Admin Console</p>
+          <h2 class="text-xl font-bold text-white">Peties Admin · UTR Verification &amp; Firebase Config</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="seedDemoBtn" type="button" class="btn-graphic px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer">Seed Demo UTR Order</button>
+          <button id="lockAdminBtn" type="button" class="btn-graphic px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer">Lock Admin</button>
+        </div>
+      </div>
+
+      <div id="footerPinGate" class="bg-stone-800/80 border border-stone-700 rounded-2xl p-5 max-w-md space-y-2.5">
+        <p class="text-xs font-semibold text-stone-200">Enter Admin passcode to open live orders &amp; config</p>
+        <form id="footerPinForm" class="flex gap-2">
+          <input id="footerPinInput" type="password" inputmode="numeric" placeholder="Passcode" aria-label="Admin passcode" class="flex-1 px-3.5 py-2.5 rounded-xl bg-stone-950 border border-stone-700 text-sm text-white" />
+          <button type="submit" class="btn-graphic px-4 py-2.5 rounded-xl bg-white text-stone-900 text-xs font-bold cursor-pointer">Unlock</button>
+        </form>
+      </div>
+
+      <div id="footerAdminPanel" class="hidden bg-white text-stone-900 rounded-3xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="pendingPill" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">0 Pending</span>
+          <span id="verifiedPill" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-900">0 Verified</span>
+        </div>
+
+        <div id="keyWarning" class="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+          <p class="text-xs font-bold text-amber-950">Firebase Config (saved locally in this browser)</p>
+          <input id="cfgApiKey" placeholder="Firebase Web apiKey" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-mono" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="cfgProjectId" placeholder="projectId (officialpeties)" class="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-mono" />
+            <input id="cfgAppId" placeholder="appId (1:...:web:...)" class="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-mono" />
+          </div>
+          <button id="saveCfgBtn" type="button" class="btn-graphic px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold cursor-pointer">Save &amp; Reconnect</button>
+        </div>
+
+        <div id="adminOrders" class="space-y-3"></div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="cartDrawer" class="hidden fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-sm flex justify-end">
+    <div class="w-full max-w-md bg-white h-full p-6 flex flex-col justify-between overflow-y-auto shadow-2xl">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-base">Cart &amp; UTR Checkout</h2>
+          <button id="closeCartBtn" class="btn-graphic w-8 h-8 rounded-lg bg-stone-100 font-bold cursor-pointer">✕</button>
+        </div>
+        <div id="cartItems"></div>
+        <div class="flex justify-between font-bold text-sm pt-2"><span>Total</span><span id="cartTotal">₹0</span></div>
+        <form id="checkoutForm" class="space-y-2.5 pt-2 border-t border-stone-100">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-pay="upi" class="btn-graphic py-2.5 rounded-xl text-xs font-semibold bg-stone-900 text-white cursor-pointer">UPI / QR</button>
+            <button type="button" data-pay="bank" class="btn-graphic py-2.5 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700 cursor-pointer">Bank</button>
+          </div>
+          <input id="custName" required placeholder="Full name" class="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm" />
+          <input id="custEmail" type="email" required placeholder="Email" class="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm" />
+          <input id="custUtr" required placeholder="12-digit UTR" class="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-mono" />
+          <button type="submit" class="btn-graphic w-full py-3 rounded-xl bg-gradient-to-r from-stone-900 to-emerald-800 text-white text-sm font-semibold cursor-pointer">Submit Order</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-semibold opacity-0 pointer-events-none translate-y-2 transition shadow-lg"></div>
+</body>
+</html>
